@@ -1,0 +1,24 @@
+.studio-masthead {
+  display:flex;
+  align-items:center;
+  flex:none;
+  gap:12px;
+  padding:24px clamp(16px,2vw,30px);
+  background:#fafbf8;
+  border-bottom:1px solid #dfe3dc;
+  color:#162b22;
+  font-family:Arial,sans-serif;
+}
+.studio-masthead img {width:44px;height:44px;border-radius:50%;background:black}
+.studio-masthead small {font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#50695c}
+.studio-masthead h1 {font:600 clamp(21px,2vw,28px)/1.2 Arial,sans-serif;letter-spacing:-.055em;margin:3px 0 0;white-space:nowrap}
+.studio-masthead h1 em {font:italic 1.07em Georgia,serif;color:#35654e}
+.studio-masthead a {margin-left:auto;border:1px solid #ccd6cd;border-radius:20px;padding:9px 12px;text-decoration:none;font:500 12px Arial,sans-serif;color:inherit;background:white;white-space:nowrap}
+.studio-masthead a:hover,.studio-masthead a:focus-visible {background:#203c32;color:white}
+@media(max-width:900px){
+  .config-panel .studio-masthead {display:none}
+  .studio-masthead {padding:12px 16px;gap:8px}
+  .studio-masthead img {width:34px;height:34px}
+  .studio-masthead a {padding:8px;font-size:11px}
+}
+@media(max-width:375px){.studio-masthead small,.studio-masthead a span{display:none}}

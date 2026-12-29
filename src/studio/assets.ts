@@ -53,6 +53,7 @@ function disposeModel(root: THREE.Group) {
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
+    if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
     for (const material of Array.isArray(mesh.material)
       ? mesh.material
       : [mesh.material]) {

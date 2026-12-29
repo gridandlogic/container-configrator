@@ -1,3 +1,4 @@
+import "./masthead.css";
 import {
   Check,
   ChevronDown,
@@ -10,7 +11,6 @@ import {
   SlidersHorizontal,
   Home,
   Wallpaper,
-  LayoutGrid,
 } from "lucide-react";
 import {
   CameraFocus,
@@ -27,12 +27,11 @@ import {
   WINDOWS,
   dimensions,
 } from "./config";
+import DesignTray from "./DesignTray";
 import { useState } from "react";
-import LayoutControls from "./LayoutControls";
-import CatalogControls from "./CatalogControls";
-import { CatalogDesign, CATALOG } from "./catalog";
+import { CATALOG } from "./catalog";
 import { ExteriorOptions, WashroomOptions } from "./DesignOptions";
-import { ItemKind, LayoutPreset } from "./layout";
+import { doorGeometry } from "./layout";
 
 const CATEGORIES: {
   id: Category;
@@ -41,7 +40,6 @@ const CATEGORIES: {
   focus: CameraFocus;
 }[] = [
   { id: "container", label: "Container", icon: Box, focus: "exterior" },
-  { id: "layout", label: "Floor plan & furniture", icon: LayoutGrid, focus: "layout" },
   {
     id: "exterior",
     label: "Exterior finish",
@@ -63,24 +61,19 @@ const CATEGORIES: {
   },
 ];
 interface Props {
+  onRestore: (config: StudioConfig) => void;
   config: StudioConfig;
   onChange: (patch: Partial<StudioConfig>, focus: CameraFocus) => void;
   onFocus: (focus: CameraFocus) => void;
   onSave: () => void;
   onReset: () => void;
-  onCatalog: (design: CatalogDesign) => void;
-  onOpenPlan: () => void;
-  selectedItemId: string | null;
   layoutNotice: string;
-  onLayoutPreset: (preset: LayoutPreset) => void;
-  onAddLayoutItem: (kind: ItemKind) => void;
-  onSelectLayoutItem: (id: string) => void;
-  onRemoveLayoutItem: (id: string) => void;
 }
-export default function Controls({ onCatalog, config, onChange, onFocus, onSave, onReset, onOpenPlan, selectedItemId, layoutNotice, onLayoutPreset, onAddLayoutItem, onSelectLayoutItem, onRemoveLayoutItem }: Props) {
-  const [open, setOpen] = useState<Category | null>("layout");
+export default function Controls({ onRestore, config, onChange, onFocus, onSave, onReset, layoutNotice }: Props) {
+  const [open, setOpen] = useState<Category | null>(null);
   const [saved, setSaved] = useState(false);
   const dim = dimensions(config);
+  const entry = doorGeometry(config.doorStyle, dim.length, config.doorPositionFt);
   const choice = (
     label: string,
     selected: boolean,
@@ -156,24 +149,14 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
   );
   return (
     <aside className="studio-control-panel" aria-label="Studio configuration">
-      {layoutNotice.startsWith("That size") && <p className="studio-size-warning" role="alert">{layoutNotice}</p>}
-      <div className="studio-intro">
-        <div className="studio-identity">
-          <img
-            className="studio-brand-logo"
-            src="/logos/Grid & Logic (LOGO).svg"
-            alt="Grid & Logic"
-          />
-          <span className="studio-kicker">CONTAINER STUDIO</span>
+      {(layoutNotice.startsWith("That size") || layoutNotice.startsWith("Entry blocked")) && <p className="studio-size-warning" role="alert">{layoutNotice}</p>}
+      <div className="studio-masthead">
+          <img src="/logos/Grid & Logic (LOGO).svg" alt="Grid & Logic" />
+          <div><small>Grid &amp; Logic</small><h1>Container <em>Studio</em></h1></div>
+          <a href="/#collection"><span aria-hidden="true">&larr; </span>Collection</a>
         </div>
-        <h1>
-          Container
-          <br />
-          <em>Studio.</em>
-        </h1>
-        <p>A steel shell. Your possibilities.</p>
-      </div>
       <div className="studio-options">
+        <DesignTray config={config} onRestore={onRestore} onApply={patch => onChange(patch, "exterior")}/>
         {CATEGORIES.map((category, index) => (
           <section key={category.id} className="studio-section">
             <button
@@ -184,8 +167,7 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
                 setOpen((previous) =>
                   previous === category.id ? null : category.id,
                 );
-                if (category.id === "layout") onOpenPlan();
-                else onFocus(
+                onFocus(
                   category.id === "windows"
                     ? openingFocus("window", config.windowSide)
                     : category.id === "doors"
@@ -204,9 +186,7 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
             </button>
             {open === category.id && (
               <div className="studio-section-body">
-                {category.id === "layout" && <CatalogControls activeId={config.catalogId} onChoose={onCatalog}/>}
                 {category.id === "washroom" && <WashroomOptions config={config} onChange={(patch) => onChange(patch, "layout")}/>}
-                {category.id === "layout" && <LayoutControls locked={Boolean(config.layoutLocked)} layout={config.layout.filter((item) => (item.floor ?? 0) === (config.activeFloor ?? 0))} selectedId={selectedItemId} notice={layoutNotice} onPreset={onLayoutPreset} onAdd={onAddLayoutItem} onSelect={onSelectLayoutItem} onRemove={onRemoveLayoutItem}/>}
                 {category.id === "container" && (
                   <>
                     <div className="design-options studio-two">
@@ -234,14 +214,14 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
                     <div className="studio-two">
                       {choice(
                         "20 foot",
-                        config.size === 20,
-                        () => onChange({ size: 20, lengthFt: 20, catalogId: undefined }, "exterior"),
-                        "6.06 m · versatile footprint",
+                        (config.lengthFt ?? config.size) === 20,
+                        () => onChange({ size: 20, lengthFt: 20 }, "exterior"),
+                        "6.10 m · versatile footprint",
                       )}
                       {choice(
                         "40 foot",
-                        config.size === 40,
-                        () => onChange({ size: 40, lengthFt: 40, catalogId: undefined }, "exterior"),
+                        (config.lengthFt ?? config.size) === 40,
+                        () => onChange({ size: 40, lengthFt: 40 }, "exterior"),
                         "12.19 m · generous space",
                       )}
                     </div>
@@ -325,6 +305,7 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
                 )}
                 {category.id === "windows" && (
                   <>
+                    {config.windowPositionFt !== undefined && <button className="studio-choice" onClick={() => onChange({ windowPositionFt: undefined }, "exterior")}>Restore room-aligned windows</button>}
                     <label className="opening-position">Window position from centre · {(config.windowPositionFt ?? -dim.length * .26 / .3048).toFixed(1)} ft<input aria-label="Window position from centre" type="range" min={-(dim.length / .3048 / 2 - 4)} max={dim.length / .3048 / 2 - 4} step=".5" value={config.windowPositionFt ?? -dim.length * .26 / .3048} onChange={(e) => onChange({ windowPositionFt: +e.target.value }, openingFocus("window", config.windowSide))}/></label>
                     <p className="studio-label">Position</p>
                     {sides("windowSide")}
@@ -359,17 +340,22 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
                 )}
                 {category.id === "doors" && (
                   <>
-                    <label className="opening-position">Entry position from centre · {(config.doorPositionFt ?? dim.length * .27 / .3048).toFixed(1)} ft<input aria-label="Entry position from centre" type="range" min={-(dim.length / .3048 / 2 - 4)} max={dim.length / .3048 / 2 - 4} step=".5" value={config.doorPositionFt ?? dim.length * .27 / .3048} onChange={(e) => onChange({ doorPositionFt: +e.target.value }, openingFocus("door", config.doorSide))}/></label>
+                    {config.doorStyle !== "none" && <label className="opening-position">
+                      Entry position from centre · {(entry.x / .3048).toFixed(1)} ft
+                      <input aria-label="Entry position from centre" type="range" min={-entry.limit / .3048} max={entry.limit / .3048}
+                        step="0.1" value={entry.x / .3048} onChange={e => onChange({ doorPositionFt: +e.target.value }, openingFocus("door", config.doorSide))}/>
+                    </label>}
                     <p className="studio-label">Long-wall position</p>
                     {sides("doorSide")}
                     <div className="studio-door-list">
                       {(
                         [
                           ["none", "Original steel", "No added door"],
+                          ["glazed", "Glazed entry", "Single hinged glass door"],
                           [
                             "personnel",
                             "Steel personnel door",
-                            "36 in × 80 in",
+                            "36 in wide",
                           ],
                           [
                             "sliding",
@@ -393,7 +379,7 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
                           config.doorStyle === id,
                           () =>
                             onChange(
-                              { doorStyle: id },
+                              { doorStyle: id, sideDoorOpen: false },
                               openingFocus("door", config.doorSide),
                             ),
                           note,
@@ -584,7 +570,7 @@ export default function Controls({ onCatalog, config, onChange, onFocus, onSave,
             {(CATALOG.find((design) => design.id === config.catalogId)?.name ?? BUILDING_LABELS[config.buildingType]).toUpperCase()}
           </span>
           <small>
-            {config.buildingType === "foldout-home" ? `${config.foldoutState === "expanded" ? "Expanded" : "Transport"} / ` : `${config.size}′ ${config.highCube ? "high cube" : "standard"} / `}{config.windowStyle === "none"
+            {config.buildingType === "foldout-home" ? `${config.foldoutState === "expanded" ? "Expanded" : "Transport"} / ` : `${config.lengthFt ?? config.size}′ ${config.highCube ? "high cube" : "standard"} / `}{config.windowStyle === "none"
               ? "Original shell"
               : "Custom openings"}{" "}
             / {config.ac ? "Climate ready" : "Steel architecture"}

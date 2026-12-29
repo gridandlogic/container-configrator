@@ -12,12 +12,18 @@ export type ItemKind =
   | "nightstand"
   | "partition";
 export interface EntryClearance { side: "left" | "right"; width: number; containerWidth: number; x?: number; z?: number; }
+export function doorGeometry(style: string, length: number, positionFt?: number) {
+  const width = style === "personnel" || style === "glazed" ? .914 : Math.min(style === "vinyl" ? 2.438 : 1.83, length * .33);
+  const limit = Math.max(0, (length - width) / 2 - .18);
+  const requested = positionFt === undefined ? length * .27 : positionFt * .3048;
+  return { width, limit, x: Math.max(-limit, Math.min(limit, requested)) };
+}
+
 export const entryClearance = (doorStyle: string, doorSide: "left" | "right", length: number, containerWidth = 2.438, positionFt?: number): EntryClearance | undefined =>
   doorStyle === "none" ? undefined : {
     side: doorSide,
-    width: doorStyle === "personnel" ? 0.914 : Math.min(doorStyle === "vinyl" ? 2.438 : 1.83, length * 0.33),
     containerWidth,
-    x: positionFt === undefined ? length * .27 : positionFt * .3048,
+    ...doorGeometry(doorStyle, length, positionFt),
   };
 
 export interface LayoutItem {
@@ -31,6 +37,7 @@ export interface LayoutItem {
   width?: number;
   depth?: number;
   floor?: 0 | 1;
+  entryOffset?: number;
   entryWall?: "front" | "left" | "right";
 }
 
@@ -69,6 +76,28 @@ export const footprint = (item: LayoutItem) => {
   const depth = item.kind === "partition" ? Math.max(0.8, item.wallLength ?? catalogDepth) : catalogDepth;
   return item.rotation % 180 === 90 ? { width: depth, depth: width } : { width, depth };
 };
+export function bathroomFixtures(width: number, depth: number, showerEnabled: boolean) {
+  const shower = showerEnabled && depth >= 1.55 && width >= 1.42;
+  const compact = width < 1.2;
+  return {
+    shower,
+    wcX: shower ? Math.min(width / 2 - .29, .42) : compact ? 0 : -width / 2 + .35,
+    wcZ: shower ? depth / 2 - .56 : -depth / 2 + .4,
+    vanityX: width / 2 - (compact ? .29 : .33),
+    vanityZ: compact ? .15 : -depth / 2 + .36,
+    compact,
+  };
+}
+
+export function bathroomDoor(item: LayoutItem) {
+  const wall = item.entryWall ?? (item.x < 0 ? "right" : "left");
+  const span = wall === "front" ? item.width ?? 1.55 : item.depth ?? 2.18;
+  const width = Math.min(.76, span - .25);
+  const limit = Math.max(0, (span - width) / 2 - .1);
+  const offset = Math.max(-limit, Math.min(item.entryOffset ?? 0, limit));
+  return { wall, width, offset };
+}
+
 export const snap = (value: number) => Math.round(value * 10) / 10;
 const overlaps = (item: LayoutItem, other: LayoutItem, gap = 0.035) => {
   const a = footprint(item), b = footprint(other);

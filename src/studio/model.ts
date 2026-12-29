@@ -5,8 +5,9 @@ import { corrugatedWall, Opening, physicalPlane } from "./geometry";
 import { StudioAssets } from "./assets";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildInterior } from "./interior";
-import { windowPosition } from "./layout";
+import { doorGeometry, windowPosition } from "./layout";
 import { optimizeModel } from "./optimize";
+import { planter } from "./landscape";
 import { facadeWindows } from "./openings";
 
 function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeInterior = true, shell: { openSides?: ("left" | "right")[]; converted?: boolean } = {}) {
@@ -20,16 +21,18 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     base: B,
     floor: F,
   } = containerDimensions(config);
-  const paint = new THREE.MeshStandardMaterial({
+  const paint = config.cladding === "cedar" ? assets.pbr("wood/natural-oak", config.color) : new THREE.MeshStandardMaterial({
     name: "painted-steel",
     color: config.color,
     roughness: 0.7,
-    metalness: config.cladding === "cedar" ? 0 : 0.24,
+    metalness: 0.24,
     bumpMap: assets.paintTexture(),
     bumpScale: 0.0006,
     roughnessMap: assets.paintTexture(),
     side: THREE.DoubleSide,
   });
+  paint.name = "painted-steel";
+  paint.side = THREE.DoubleSide;
   const frame = new THREE.MeshStandardMaterial({
     color: config.frameColor ?? "#202628",
     roughness: 0.38,
@@ -57,11 +60,11 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     roughness: 0,
     transmission: 0,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.19,
     thickness: 0.006,
     ior: 1.52,
     envMapIntensity: 1,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
   });
   const geometries = new Map<string, THREE.BufferGeometry>();
   const box = (
@@ -169,6 +172,7 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     `wood/${config.floor}`,
     config.floor === "dark-walnut" ? "#806451" : "#ffffff",
   );
+  floorMaterial.roughness = .72;
   const floor = new THREE.Mesh(physicalPlane(L - 0.2, W - 0.15), floorMaterial);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = F + 0.003;
@@ -183,12 +187,8 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     windowH > 1.8
       ? F + windowH / 2 + 0.035
       : Math.min(B + H - 0.3 - windowH / 2, F + 1.05 + windowH / 2);
-  const doorW =
-    config.doorStyle === "personnel"
-      ? 0.914
-      : Math.min(config.doorStyle === "vinyl" ? 2.438 : 1.83, L * 0.33);
-  const doorH = Math.min(2.134, H - 0.34),
-    doorX = Math.max(-L / 2 + doorW / 2 + .18, Math.min(L / 2 - doorW / 2 - .18, config.doorPositionFt === undefined ? L * .27 : config.doorPositionFt * .3048));
+  const { width: doorW, x: doorX } = doorGeometry(config.doorStyle, L, config.doorPositionFt);
+  const doorH = Math.min(2.134, H - .34);
   const movingPart = (object: THREE.Object3D, action: "side" | "cargo", property: "x" | "rotationY", closed: number, open: number) => {
     object.userData.doorMotion = { action, property, closed, open };
     return object;
@@ -209,10 +209,18 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     for (const y of [o.y - o.height / 2 + 0.015, o.y + o.height / 2 - 0.015])
       box(wall, o.width, 0.02, 0.085, o.x, y, -0.017, white);
   };
+  // Keep the original opening tappable even when the leaf is edge-on.
+  function addDoorTarget(group: THREE.Group, opening: Opening) {
+    const target = new THREE.Mesh(new THREE.PlaneGeometry(opening.width, opening.height),
+      new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    target.position.set(opening.x, opening.y, 0);
+    group.add(target);
+  }
   const shutter = (wall: THREE.Group, o: Opening, action?: "side" | "rear") => {
     frameOpening(wall, o, chrome, 0.065);
     const moving = new THREE.Group();
     if (action) moving.userData.doorAction = action;
+    addDoorTarget(moving, o);
     wall.add(moving);
     box(
       moving,
@@ -226,6 +234,11 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
       true,
     );
     const open = action === "side" ? config.sideDoorOpen : config.rearRollupOpen;
+    const curtain = new THREE.Group();
+    curtain.position.y = o.y + o.height / 2;
+    curtain.scale.y = open ? .06 : 1;
+    curtain.userData.doorMotion = { action, property: "scaleY", closed: 1, open: .06 };
+    moving.add(curtain);
     const count = Math.ceil(o.height / 0.065),
       geometry = new THREE.BoxGeometry(
         o.width - 0.055,
@@ -237,15 +250,15 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     for (let i = 0; i < count; i++) {
       matrix.makeTranslation(
         o.x,
-        open ? o.y + o.height / 2 - 0.13 + (i % 4) * 0.008 : o.y - o.height / 2 + ((i + 0.5) * o.height) / count,
+        -o.height + (i + .5) * o.height / count,
         0.033,
       );
       slats.setMatrixAt(i, matrix);
     }
     slats.castShadow = true;
     slats.receiveShadow = true;
-    moving.add(slats);
-    if (!open) box(moving, 0.19, 0.025, 0.055, o.x, o.y - o.height / 2 + 0.2, 0.06, frame);
+    curtain.add(slats);
+    box(curtain, .19, .025, .055, o.x, -o.height + .2, .06, frame);
   };
   const liningMaterial = () => {
     if (config.walls === "steel") return paint;
@@ -279,7 +292,7 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     root.add(wall);
     const translated = openings.map((o) => ({ ...o, y: o.y - F }));
     const exterior = new THREE.Mesh(
-      corrugatedWall(width, height, translated, config.cladding === "panel" ? 0 : config.cladding === "cedar" ? .006 : .025, config.cladding === "cedar" ? .14 : .27),
+      corrugatedWall(width, height, translated, config.cladding === "panel" ? 0 : config.cladding === "cedar" ? .006 : .025, config.cladding === "cedar" ? .14 : config.catalogId === "family" ? .16 : .27),
       paint,
     );
     exterior.castShadow = true;
@@ -331,8 +344,15 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
       }
       const vinyl = o.kind === "door" && config.doorStyle === "vinyl";
       frameOpening(wall, o, vinyl ? white : frame);
+      if (o.kind === "window") {
+        box(wall, o.width + .16, .04, .18, o.x, o.y - o.height/2 - .036, .05, frame);
+        box(wall, o.width + .14, .045, .14, o.x, o.y + o.height/2 + .036, .05, frame);
+      }
       const moving = new THREE.Group();
-      if (o.kind === "door" && doorAction) moving.userData.doorAction = doorAction;
+      if (o.kind === "door" && doorAction) {
+        moving.userData.doorAction = doorAction;
+        addDoorTarget(moving, o);
+      }
       wall.add(moving);
       if (o.kind === "window" || config.doorStyle === "sliding" || vinyl) {
         const panes =
@@ -390,17 +410,18 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
         hinge.rotation.y = config.sideDoorOpen ? -Math.PI * 0.55 : 0;
         movingPart(hinge, "side", "rotationY", 0, -Math.PI * .55);
         moving.add(hinge);
-        box(
-          hinge,
-          o.width - 0.06,
-          o.height - 0.06,
-          0.048,
-          (o.width - 0.06) / 2,
-          o.y,
-          0.027,
-          white,
-          true,
-        );
+        const leafWidth = o.width - .06;
+        const leafHeight = o.height - .06;
+        if (config.doorStyle === "glazed") {
+          const rail = .075;
+          for (const side of [-1, 1]) {
+            box(hinge, rail, leafHeight, .05, leafWidth / 2 + side * (leafWidth - rail) / 2, o.y, .027, frame);
+            box(hinge, leafWidth - 2 * rail, rail, .05, leafWidth / 2, o.y + side * (leafHeight - rail) / 2, .027, frame);
+          }
+          box(hinge, leafWidth - 2 * rail, leafHeight - 2 * rail, .012, leafWidth / 2, o.y, .027, glass).castShadow = false;
+        } else {
+          box(hinge, leafWidth, leafHeight, .048, leafWidth / 2, o.y, .027, white, true);
+        }
         box(
           hinge,
           0.016,
@@ -428,6 +449,7 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     }
     return wall;
   };
+  const facade = facadeWindows(config, L);
   for (const side of ["left", "right"] as const) {
     if (shell.openSides?.includes(side)) continue;
     const sign = side === "left" ? 1 : -1,
@@ -436,10 +458,15 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
       config.windowStyle !== "none" &&
       (config.windowSide === side || config.windowSide === "both")
     )
-      for (const opening of facadeWindows(config, L).filter((opening) => opening.side === side)) openings.push({
-        x: opening.x * sign, y: opening.privacy ? F + 2.12 : config.catalogId ? F + 1.55 : windowY,
-        width: opening.width, height: opening.privacy ? .35 : config.catalogId ? 1.0 : windowH, kind: "window",
-      });
+      for (const opening of facade.filter(o => o.side === side)) {
+        const height = opening.privacy ? .35 : windowH;
+        const head = Math.min(doorH + .025, H + B - F - .2);
+        openings.push({
+          x: opening.x * sign,
+          y: config.catalogId ? F + head - height / 2 : windowY,
+          width: opening.width, height, kind: "window",
+        });
+      }
     if (config.doorStyle !== "none" && config.doorSide === side)
       openings.push({
         x: doorX * sign,
@@ -459,7 +486,7 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     );
     sideWall.name = `container-side-wall-${side}`;
     sideWall.userData.cutawayWall = true;
-    if (config.cutaway && side === config.doorSide) sideWall.visible = false;
+
   }
   const rearOpening: Opening[] = config.rearRollup
     ? [{ x: 0, y: F + 1.05, width: 1.9, height: 2.1, kind: "roll-up" }]
@@ -573,23 +600,27 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
       root.add(ceiling);
     }
   }
+  const entranceSide = config.doorSide === "left" ? 1 : -1;
   if (config.steps && config.doorStyle !== "none") {
-    const sign = config.doorSide === "left" ? 1 : -1;
-    for (let i = 0; i < 2; i++)
-      box(
-        root,
-        Math.min(doorW, 1.6),
-        0.025,
-        0.3,
-        doorX,
-        0.1 + i * 0.12,
-        sign * (W / 2 + 0.5 - i * 0.24),
-        chrome,
-      );
-    for (const x of [doorX - doorW * .35, doorX + doorW * .35])
-      box(root, 0.035, 0.28, 0.035, x, 0.14, sign * (W / 2 + 0.33), chrome);
+    const tread = assets.pbr("wood/natural-oak", "#cfaa84");
+    for (let i = 0; i < 2; i++) {
+      const z = entranceSide * (W / 2 + .5 - .33*i);
+      const height = (F - .025) * (i+1)/2;
+      box(root, doorW+.32, height-.035, .32, doorX, (height-.035)/2, z, frame);
+      box(root, doorW+.36, .035, .34, doorX, height-.0175, z, tread);
+    }
   }
-  if (config.lights) {
+  if (config.catalogId && config.doorStyle !== "none" && config.lights) {
+    const glow = new THREE.MeshStandardMaterial({color:"#ffe1ae", emissive:"#ffb354", emissiveIntensity:2});
+    for (const sign of [-1,1]) {
+      const x = doorX + sign * (doorW/2 + .27);
+      if (Math.abs(x) > L/2-.2 || facade.some(o => o.side === config.doorSide && Math.abs(o.x-x)<o.width/2+.14)) continue;
+      const z = entranceSide*(W/2+.07);
+      box(root,.115,.26,.14,x,F+1.87,z,frame,true);
+      box(root,.09,.15,.02,x,F+1.87,z+entranceSide*.075,glow);
+    }
+  }
+  if (config.lights && !config.cutaway) {
     const lightMat = new THREE.MeshStandardMaterial({
       color: "#fff3d8",
       emissive: "#ffe2b0",
@@ -598,7 +629,7 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     for (const x of [-L * 0.24, L * 0.24]) {
       const fixture = pipe(root, 0.045, 0.016, x, B + H - 0.1, 0, lightMat);
       fixture.castShadow = false;
-      const light = new THREE.PointLight("#fff0d5", 2.3, 5, 2);
+      const light = new THREE.PointLight("#ffdda2", 4.8, 5, 2);
       light.position.set(x, B + H - 0.23, 0);
       root.add(light);
     }
@@ -640,16 +671,26 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
       const panel = box(root, L + .35, .09, Math.hypot(W + .4, rise), 0, B + H + rise / 2, 0, roofMaterial);
       panel.rotation.x = Math.atan2(rise, W + .4);
     }
+    // Close the long eaves at the actual roof plane, including the overhang.
+    const eave = config.roofProfile === "gable"
+      ? rise * (1 - W / (2 * half))
+      : rise * .2 / (W + .4);
+    for (const sign of [-1, 1]) {
+      const height = (config.roofProfile === "shed" && sign < 0 ? rise - eave : eave) + .04;
+      box(root, L, height, .09, 0, B + H - .04 + height / 2, sign * (W / 2 - .045), paint);
+    }
     const gable = new THREE.Shape();
     gable.moveTo(-W / 2, 0); gable.lineTo(W / 2, 0);
-    if (config.roofProfile === "gable") { gable.lineTo(0, rise); }
-    else { gable.lineTo(W / 2, rise); gable.lineTo(-W / 2, 0); }
+    if (config.roofProfile === "gable") {
+      gable.lineTo(W / 2, eave + .04); gable.lineTo(0, rise + .04);
+    } else gable.lineTo(W / 2, rise - eave + .04);
+    gable.lineTo(-W / 2, eave + .04);
     gable.closePath();
     for (const sign of [-1, 1]) {
-      const endShape = new THREE.ShapeGeometry(gable);
+      const endShape = new THREE.ExtrudeGeometry(gable, { depth: .055, bevelEnabled: false });
       if (sign < 0 && config.roofProfile === "shed") endShape.scale(-1, 1, 1);
       const cap = new THREE.Mesh(endShape, paint);
-      cap.position.set(sign * (L / 2 - .04), B + H - .035, 0);
+      cap.position.set(sign * (L / 2 - .055), B + H - .04, 0);
       cap.rotation.y = sign * Math.PI / 2;
       cap.name = "Closed roof end"; cap.castShadow = true; root.add(cap);
     }
@@ -657,15 +698,57 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
     ceiling.rotation.x = Math.PI / 2; ceiling.position.y = B + H - .085;
     root.add(ceiling);
   }
-  if (config.canopy) {
+  if (config.canopy && config.doorStyle !== "none") {
     const sign = config.doorSide === "left" ? 1 : -1;
-    box(root, Math.min(L - .25, 4.2), .10, 1.0, doorX, B + H - .12, sign * (W / 2 + .42), roofMaterial);
+    const projection = (config.canopyDepthFt ?? 3.28) * .3048;
+    const span = Math.min(L - .25, config.catalogId === "garden" || config.catalogId === "olive" ? L * .86 : 4.2);
+    const center = THREE.MathUtils.clamp(doorX, -(L-span)/2, (L-span)/2);
+    box(root, span, .10, projection, center, B + H - .12, sign * (W / 2 + projection / 2 - .08), roofMaterial);
+    if (config.catalogId === "garden" || config.catalogId === "olive") {
+      const post = config.catalogId === "garden" ? assets.pbr("wood/natural-oak") : frame;
+      for (const side of [-1,1]) {
+        const x = center + side * (span / 2 - .12);
+        if (Math.abs(x - doorX) > doorW/2+.22)
+          box(root,.095,B+H-.17,.095,x,(B+H-.17)/2,sign*(W/2+projection-.16),post);
+      }
+    }
   }
   if ((config.terraceFt ?? 0) > 0) {
     const depth = config.terraceFt! * .3048;
     box(root, depth, .14, W, L / 2 + depth / 2, F - .08, 0, floorMaterial);
-    for (const z of [-W / 2 + .1, W / 2 - .1]) box(root, .09, H - .15, .09, L / 2 + depth - .12, F + H / 2 - .1, z, frame);
-    for (let x = .12; x < depth; x += .32) box(root, .07, .07, W, L / 2 + x, B + H, 0, frame);
+    const pergola = config.catalogId === "terrace" ? white : frame;
+    const shade = config.shade ?? "slats";
+    const center = (L + depth) / 2;
+    for (const side of ["left", "right"] as const) {
+      const z = (side === "left" ? 1 : -1) * (W / 2 - .1);
+      const screened = config.screens === side || config.screens === "both";
+      if (shade !== "open" || screened) {
+        box(root, .09, B + H - F, .09, L / 2 + depth - .05, (F + B + H) / 2, z, pergola);
+      }
+      if (shade !== "open") box(root, depth, .09, .09, center, B + H - .045, z, pergola);
+      if (screened) {
+        box(root, .06, 1.8, .06, L / 2 + .03, F + .9, z, pergola);
+        for (let i = 0; i < 15; i++) {
+          box(root, depth, .088, .025, center, F + .1 + i * .118, z, pergola);
+        }
+      }
+    }
+    if (config.catalogId === "terrace" && shade !== "open") {
+      for (let i = 0; i < 16; i++)
+        box(root,.055,.09,W - .2,L / 2 + depth - .05,F + .15 + i * .16,0,pergola);
+    }
+    if (shade === "solid") {
+      box(root, depth, .07, W, center, B + H + .035, 0, roofMaterial);
+    } else if (shade === "slats") {
+      const count = Math.ceil(depth / .22);
+      const spacing = depth / count;
+      const angle = THREE.MathUtils.degToRad(config.slatAngle ?? 0);
+      for (let i = 0; i < count; i++) {
+        const x = L / 2 + (i + .5) * spacing;
+        const blade = box(root, spacing * .88, .035, W, x, B + H + .11, 0, pergola);
+        blade.rotation.z = angle;
+      }
+    }
   }
   if (config.solar && !config.cutaway) {
     const solarMat = new THREE.MeshStandardMaterial({ color: "#1d344c", metalness: .5, roughness: .2 });
@@ -673,7 +756,7 @@ function buildContainerUnit(config: StudioConfig, assets: StudioAssets, includeI
       const panel = box(root, L * .20, .045, W * .7, x, B + H + .15, 0, solarMat); panel.rotation.x = -.12;
     }
   }
-  if (includeInterior) root.add(buildInterior(config.layout, F, config));
+  if (includeInterior) root.add(buildInterior(config.layout, F, config, assets));
   // Static fittings and shell sections share one draw call per material.
   root.updateMatrixWorld(true);
   const batches = new Map<THREE.Material, THREE.Mesh[]>();
@@ -758,7 +841,7 @@ function buildAssembly(config: StudioConfig, assets: StudioAssets) {
   const moduleHeight = config.highCube ? 2.896 : 2.591;
   const floorY = 0.32;
   const paints: THREE.MeshStandardMaterial[] = [];
-  const unitConfig: StudioConfig = { ...config, containers: 1, layout: [] };
+  const unitConfig: StudioConfig = { ...config, containers: 1 };
   const addUnit = (
     size: 20 | 40,
     x: number,
@@ -791,9 +874,21 @@ function buildAssembly(config: StudioConfig, assets: StudioAssets) {
 
   if (config.catalogId === "courtyard") {
     addUnit(40, 0, 0, -6 * .3048, 0, { widthFt: 12 });
-    for (const sign of [-1,1]) addUnit(20, sign * 15 * .3048, 0, 6 * .3048, Math.PI / 2, { catalogId: undefined, lengthFt: 12, widthFt: 10, doorPositionFt: 0, doorSide: sign < 0 ? "left" : "right", steps: false, canopy: false, terraceFt: 0 });
+    for (const sign of [-1,1]) addUnit(20, sign * 15 * .3048, 0, 6 * .3048, -Math.PI / 2, { catalogId: undefined, layout: [], lengthFt: 12, widthFt: 10, doorPositionFt: .65 / .3048, doorSide: sign < 0 ? "right" : "left", windowSide: sign < 0 ? "left" : "right", windowPositionFt: -.6 / .3048, steps: false, canopy: false, terraceFt: 0 });
     addBox(20 * .3048, .10, 12 * .3048, 0, .12, 6 * .3048, timber, "Open courtyard deck");
-    assembly.add(buildInterior(config.layout, floorY, config));
+    if (config.landscaping !== false) {
+      // Keep the centre aisle and both wing entries clear.
+      const x = -1.22, z = 1.78;
+      addBox(1.35,.065,.68,x,.9,z,timber,"Patio table");
+      for (const side of [-1,1]) {
+        addBox(1.35,.07,.34,x,.61,z+side*.63,timber,"Patio bench");
+        for (const dx of [-.51,.51]) {
+          addBox(.06,.42,.26,x+dx,.375,z+side*.63,steel);
+          addBox(.055,.71,.055,x+dx,.52,z+side*.23,steel);
+        }
+      }
+    }
+    assembly.add(buildInterior(config.layout, floorY, config, assets));
   } else if (config.buildingType === "courtyard-l" || config.buildingType === "courtyard-u") {
     const wingLength = 6.058;
     const backZ = -wingLength / 2;
@@ -810,51 +905,64 @@ function buildAssembly(config: StudioConfig, assets: StudioAssets) {
       for (const z of [-1.45, 3.65]) addBox(0.09, 2.35, 0.09, x, 1.2, z, timber);
     }
     for (let i = 0; i < 8; i++) addBox(courtyardWidth - 0.35, 0.07, 0.11, deckX, 2.34, -1.4 + i * 0.72, timber);
-    assembly.add(buildInterior(config.layout, floorY, config));
+    assembly.add(buildInterior(config.layout, floorY, config, assets));
   } else if (config.buildingType === "stacked-office") {
     addUnit(config.size, 0, 0, 0, 0, { activeFloor: config.cutaway ? config.activeFloor : 0 });
     if (!config.cutaway) addUnit(config.size, 0, moduleHeight + .08, 0, 0, { activeFloor: 1, steps: false });
-    const interior = buildInterior(config.layout, floorY, config);
+    const interior = buildInterior(config.layout, floorY, config, assets);
     if ((config.activeFloor ?? 0) === 1 && !config.cutaway) interior.position.y = moduleHeight + .08;
     assembly.add(interior);
     if (!config.cutaway) {
       const otherFloor = (config.activeFloor ?? 0) === 0 ? 1 : 0;
-      const fitted = buildInterior(config.layout, floorY, { ...config, activeFloor: otherFloor });
+      const fitted = buildInterior(config.layout, floorY, { ...config, activeFloor: otherFloor }, assets);
       fitted.name = "Furnished additional storey";
       fitted.position.y = otherFloor * (moduleHeight + .08); assembly.add(fitted);
     }
     if (!config.cutaway) {
-    const landingX = config.doorPositionFt === undefined ? mainLength * .27 : config.doorPositionFt * .3048;
+    const { x: landingX } = doorGeometry(config.doorStyle, mainLength, config.doorPositionFt);
     const balconySign = config.doorSide === "left" ? 1 : -1;
     const stairZ = balconySign * (moduleWidth / 2 + .65);
     const steps = 16, run = .28, top = moduleHeight + .08 + floorY;
-    const stairX = landingX - .85 - steps * run;
+    // Measure along the facade from the viewer's left, on either door side.
+    const edge = Math.min(landingX * balconySign - 1.05, -mainLength / 2 + steps * run - .55);
+    const far = Math.max(landingX * balconySign + 1.05, mainLength / 2 - .12);
+    const stairX = edge - steps * run;
+    const stairPosition = (step: number) => balconySign * (stairX + step * run);
     for (let i = 0; i < steps; i++) {
       const rise = ((i + 1) / steps) * top;
-      addBox(.30, .08, 1.05, stairX + (i + .5) * run, rise - .04, stairZ, steel, "External stair tread");
+      addBox(.30, .08, 1.05, stairPosition(i + .5), rise - .04, stairZ, steel, "External stair tread");
       for (const side of [-.49,.49]) {
-        addBox(.035, .92, .035, stairX + (i + .5) * run, rise + .46, stairZ + side, steel, "Stair baluster");
-        const rail = addBox(Math.hypot(run, top / steps) + .02, .04, .04, stairX + (i + .5) * run, rise + .92, stairZ + side, steel, "Stair handrail");
-        rail.rotation.z = Math.atan2(top / steps, run);
+        addBox(.035, .92, .035, stairPosition(i + .5), rise + .46, stairZ + side, steel, "Stair baluster");
+        const rail = addBox(Math.hypot(run, top / steps) + .02, .04, .04, stairPosition(i + .5), rise + .92, stairZ + side, steel, "Stair handrail");
+        rail.rotation.z = balconySign * Math.atan2(top / steps, run);
       }
     }
     for (const side of [-.46,.46]) {
-      const stringer = addBox(Math.hypot(steps * run, top), .12, .065, stairX + steps * run / 2, top / 2 - .10, stairZ + side, steel, "Stair stringer");
-      stringer.rotation.z = Math.atan2(top, steps * run);
+      const stringer = addBox(Math.hypot(steps * run, top), .12, .065, stairPosition(steps / 2), top / 2 - .10, stairZ + side, steel, "Stair stringer");
+      stringer.rotation.z = balconySign * Math.atan2(top, steps * run);
     }
-    const landingLength = 2.1;
-    addBox(landingLength, .12, 1.22, landingX, top - .06, balconySign * (moduleWidth / 2 + .61), timber, "Upper floor entry landing");
-    for (const x of [landingX - .95, landingX, landingX + .95]) addBox(.045, 1.02, .045, x, top + .51, balconySign * (moduleWidth / 2 + 1.19), steel);
-    addBox(landingLength, .045, .045, landingX, top + 1.02, balconySign * (moduleWidth / 2 + 1.19), steel, "Balcony guard rail");
-    for (const x of [landingX - .95, landingX + .95]) addBox(.07, top, .07, x, top / 2, balconySign * (moduleWidth / 2 + 1.15), steel);
-    addBox(.045, .045, 1.19, landingX + 1.02, top + 1.02, balconySign * (moduleWidth / 2 + .61), steel, "Landing end guard rail");
+    const landingLength = far - edge;
+    const center = balconySign * (edge + far) / 2;
+    const railZ = balconySign * (moduleWidth / 2 + 1.19);
+    addBox(landingLength, .12, 1.22, center, top - .06, stairZ, timber, "Upper floor entry landing");
+    const bays = Math.ceil(landingLength / 1.25);
+    for (let i = 0; i <= bays; i++) {
+      const x = balconySign * (edge + landingLength * i / bays);
+      addBox(.045, 1.02, .045, x, top + .51, railZ, steel);
+      if ((i === 0 || i === bays || i % 3 === 0) && Math.abs(x - landingX) > .8)
+        addBox(.07, top, .07, x, top / 2, railZ, steel);
+    }
+    for (const h of [.25,.5,.75,1.02]) {
+      addBox(landingLength, .035, .035, center, top + h, railZ, steel, "Balcony guard rail");
+      addBox(.035, .035, 1.19, balconySign * far, top + h, stairZ, steel, "Landing end guard rail");
+    }
     }
   } else if (config.buildingType === "foldout-home") {
     addUnit(config.size, 0, 0, 0, 0, { doorStyle: "none", steps: false }, config.foldoutState === "expanded" ? ["left", "right"] : []);
     if (config.foldoutState === "expanded") {
       addUnit(config.size, 0, 0, -moduleWidth, 0, { doorStyle: "none", steps: false }, ["left"]);
       addUnit(config.size, 0, 0, moduleWidth, 0, { doorSide: "left" }, ["right"]);
-      assembly.add(buildInterior(config.layout, floorY, config));
+      assembly.add(buildInterior(config.layout, floorY, config, assets));
       for (const x of [-mainLength / 2 + 0.8, mainLength / 2 - 0.8]) {
         for (const z of [-moduleWidth * 1.46, moduleWidth * 1.46]) {
           addBox(0.09, 0.27, 0.09, x, 0.16, z, steel, "Fold-out stabilizer");
@@ -884,7 +992,24 @@ function buildAssembly(config: StudioConfig, assets: StudioAssets) {
 }
 
 export function buildContainer(config: StudioConfig, assets: StudioAssets) {
-  return optimizeModel(buildAssembly(config, assets));
+  const root = buildAssembly(config, assets);
+  if (config.landscaping !== false && config.catalogId) {
+    const { length, width, floor } = containerDimensions(config);
+    const entry = doorGeometry(config.doorStyle, length, config.doorPositionFt);
+    const sign = config.doorSide === "left" ? 1 : -1;
+    if (config.catalogId === "courtyard") {
+      for (const side of [-1,1]) root.add(planter(side*2.38,.17,2.94,1.65));
+    } else {
+      for (const side of [-1,1]) {
+        const x = side * (length / 2 - .46);
+        if (Math.abs(x-entry.x) < entry.width/2 + .78) continue;
+        if (config.buildingType === "stacked-office" && x * sign < 0) continue;
+        root.add(planter(x,0,sign*(width/2+.55),side < 0 ? 1.48 : .98));
+      }
+      if ((config.terraceFt ?? 0) >= 4) root.add(planter(length/2+.62,floor-.01,-sign*(width/2-.58),1.25));
+    }
+  }
+  return optimizeModel(root);
 }
 
 /** Change door transforms without rebuilding the shell or furniture. */
@@ -892,8 +1017,10 @@ export function updateDoorState(root: THREE.Group, config: StudioConfig) {
   root.traverse((object) => {
     const motion = object.userData.doorMotion;
     if (!motion) return;
-    const value = (motion.action === "cargo" ? config.cargoOpen : config.sideDoorOpen) ? motion.open : motion.closed;
+    if (motion.action === "interior") return;
+    const value = (motion.action === "cargo" ? config.cargoOpen : motion.action === "rear" ? config.rearRollupOpen : config.sideDoorOpen) ? motion.open : motion.closed;
     if (motion.property === "rotationY") object.rotation.y = value;
+    else if (motion.property === "scaleY") object.scale.y = value;
     else object.position.x = value;
   });
   root.updateMatrixWorld(true);

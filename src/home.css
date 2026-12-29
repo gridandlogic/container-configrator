@@ -1,0 +1,55 @@
+.collection-home {background:#faf9f5;color:#20342e;padding:0 5vw;font:16px/1.5 Arial,sans-serif}
+.collection-home a {color:inherit;text-decoration:none}
+.collection-home :is(header,footer,nav,.filters,.houses strong) {display:flex;align-items:center;justify-content:space-between;gap:24px}
+.collection-home header,.collection-home footer {padding:22px 0;font-size:14px}
+.collection-home .wordmark {font-weight:700;font-size:22px;letter-spacing:-1px}
+.collection-home .action,.filters button {display:inline-flex;align-items:center;gap:16px;border-radius:32px;padding:13px 22px;background:#203e34;color:white;font-size:14px}
+.collection-home svg {width:18px;height:18px}
+.collection-home .action:hover,.filters button:hover {background:#456857;color:white}
+.collection-home nav a:hover {text-decoration:underline}
+.house-hero {display:grid;grid-template-columns:43% 57%;background:#ecece2;border-radius:22px;overflow:hidden;align-items:center}
+.house-hero>div {padding:5vw 3vw}
+.house-hero img {width:100%;height:100%;min-height:36vw;object-fit:cover}
+.collection-home :is(h1,h2) {font:normal 5.25vw/1.02 Georgia,serif;letter-spacing:-.055em}
+.collection-home h2 {font-size:clamp(36px,4vw,76px)}
+.collection-home p {max-width:40ch;margin:24px 0 30px;color:#556059}
+.collection-home section[id] {padding:6vw 0;border-bottom:1px solid #ccd2ca}
+.collection-home .filters {margin:24px 0;justify-content:start;gap:8px}
+.filters button {padding:9px 16px}
+.filters button[aria-pressed=false] {background:transparent;color:inherit;border:1px solid #bdc6bf}
+.filters small {margin-left:auto}
+.houses,#materials>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 20px}
+.design-image {display:block;width:100%;object-fit:cover;aspect-ratio:1.5;overflow:hidden;border-radius:14px;background:#eeeae6}
+.design-image > span {display:block;width:100%;height:100%;background-size:300% 300%;transform:scale(1.014);transition:transform .35s}
+.houses a:hover .design-image > span {transform:scale(1.028)}
+.houses strong {margin:14px 0 4px;font-weight:500;font-size:18px}
+.collection-home small {color:#606c65}
+#materials>div {grid-template-columns:repeat(4,1fr);margin-bottom:30px}
+#materials button {padding:0;text-align:left}
+#materials img {width:100%;aspect-ratio:1.7;object-fit:cover;border-radius:10px;margin-bottom:12px}
+#materials button[aria-pressed=true] img {outline:2px solid #203e34;outline-offset:4px}
+@media(max-width:850px){
+.house-hero {grid-template-columns:1fr}
+.house-hero>div {padding:36px 24px}
+.house-hero img {aspect-ratio:1.65;min-height:0}
+.collection-home h1 {font-size:clamp(40px,10vw,72px)}
+.houses,#materials>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+.collection-home header {flex-wrap:wrap;gap:14px}
+.collection-home nav {order:3;width:100%;justify-content:start}
+.collection-home section[id] {padding:44px 0}
+}
+@media(max-width:560px){
+.houses {grid-template-columns:1fr}
+.collection-home .wordmark {font-size:19px}
+.collection-home .action {padding:11px 15px;gap:8px}
+.filters button {padding:9px 12px}
+.collection-home .filters {flex-wrap:wrap}
+}
+
+.house-hero .concept-home { display: block; position: relative; align-self: stretch; background: #e5e6dc; }
+.house-hero .concept-home img { object-fit: contain; width: 100%; min-height: 0; aspect-ratio: auto; }
+.concept-home span { position: absolute; bottom: 0; left: 0; padding: 12px 18px; background: #203e34; color: white; font-size: 13px; }
+@media (max-width:850px) {
+  .house-hero .concept-home img { height: auto; }
+  .concept-home span { display: block; position: static; }
+}

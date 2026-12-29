@@ -12,7 +12,9 @@ import { BUILDING_LABELS, CameraFocus, CameraRequest, dimensions, entryForConfig
 import { catalogItem, LayoutItem, nearestFreePlacement } from "./layout";
 import { disposeTree, StudioAssets } from "./assets";
 import { physicalPlane } from "./geometry";
-import { buildContainer, updateDoorState } from "./model";
+import { atmosphere, gradeMaterials } from "./atmosphere";
+import { DoorAnimator } from "./doors";
+import { buildContainer } from "./model";
 import { CATALOG } from "./catalog";
 import { StudioCamera } from "./camera";
 import { upgradeInteriorAssets } from "./interior";
@@ -35,10 +37,17 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
   { config, request, selectedId, onSelect, onLayoutChange, onFocus, onOpenPlan, onToggleDoor, onToggleEditing, onFloorChange },
   ref,
 ) {
+  const [effects, setEffects] = useState(() => window.innerWidth >= 760);
+  const enabled = useRef(effects);
+  useEffect(() => {
+    enabled.current = effects;
+    invalidateRef.current();
+  }, [effects]);
   const mount = useRef<HTMLDivElement>(null),
     sceneRef = useRef<THREE.Scene | null>(null),
     rendererRef = useRef<THREE.WebGLRenderer | null>(null),
     cameraRef = useRef<THREE.PerspectiveCamera | null>(null),
+    doors = useRef<DoorAnimator | null>(null),
     modelRef = useRef<THREE.Group | null>(null),
     systemRef = useRef<StudioCamera | null>(null),
     assetsRef = useRef<StudioAssets | null>(null),
@@ -84,8 +93,10 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
       disposed = false,
       environment: THREE.Texture | null = null;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#e7eae8");
-    scene.fog = new THREE.Fog("#e7eae8", 24, 65);
+    const environmentFX = atmosphere(scene);
+    let dustFrame: number | undefined;
+    scene.background = new THREE.Color("#ede8e3");
+    scene.fog = new THREE.Fog("#ede8e3", 36, 65);
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
@@ -119,9 +130,18 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
     function render(now: number) {
       raf = 0;
       if (disposed || document.visibilityState === "hidden") return;
+      const animating = doors.current?.update(now);
+      if (animating) renderer.shadowMap.needsUpdate = true;
       const moving = system.update(now);
       const damping = moving ? false : controls.update();
       system.clamp();
+      const drifting = environmentFX.update(now, enabled.current && !configRef.current.cutaway && camera.position.length() > 5);
+      if (drifting && dustFrame === undefined) {
+        dustFrame = window.setTimeout(() => {
+          dustFrame = undefined;
+          invalidate();
+        }, 100);
+      }
       renderer.render(scene, camera);
       {
         element.dataset.renderCount = String(++frameCount);
@@ -130,19 +150,19 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
         element.dataset.geometries = String(renderer.info.memory.geometries);
         element.dataset.textures = String(renderer.info.memory.textures);
       }
-      if (moving || damping) invalidate();
+      if (moving || damping || animating) invalidate();
     }
     const assets = new StudioAssets(invalidate, (message) => {
       setEditNotice(message);
     });
     assetsRef.current = assets;
-    scene.add(new THREE.HemisphereLight("#ecf3f2", "#77775e", 0.9));
+    scene.add(new THREE.HemisphereLight("#ecf3f2", "#77775e", 1.25));
     const sunlight = new THREE.DirectionalLight("#fff7e7", 2.1);
     sunlight.position.set(-5, 10, 6);
     sunlight.castShadow = true;
     sunlight.shadow.mapSize.set(
-      window.innerWidth < 760 ? 512 : 1024,
-      window.innerWidth < 760 ? 512 : 1024,
+      window.innerWidth < 760 ? 1024 : 2048,
+      window.innerWidth < 760 ? 1024 : 2048,
     );
     sunlight.shadow.camera.left = -14;
     sunlight.shadow.camera.right = 14;
@@ -150,12 +170,16 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
     sunlight.shadow.camera.bottom = -12;
     sunlight.shadow.camera.near = 0.1;
     sunlight.shadow.camera.far = 35;
+    sunlight.shadow.radius = 3;
     sunlight.shadow.bias = -0.00015;
     sunlight.shadow.normalBias = 0.02;
     scene.add(sunlight);
+    const facadeLight = new THREE.DirectionalLight("#fff1db", 1.65);
+    facadeLight.position.set(6, 4, -7);
+    scene.add(facadeLight);
     const ground = new THREE.Mesh(
       physicalPlane(100, 100, 2),
-      new THREE.MeshStandardMaterial({ color: "#d3d9ce", roughness: .98 }),
+      new THREE.MeshStandardMaterial({ color: "#e1dad1", roughness: .98 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -175,7 +199,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
         }
         environment = texture;
         scene.environment = texture;
-        scene.environmentIntensity = 0.45;
+        scene.environmentIntensity = 0.72;
         renderer.shadowMap.needsUpdate = true;
         invalidate();
       })
@@ -239,7 +263,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
     };
     refreshSelectionRef.current = refreshSelectionBox;
     let lastPick: PointerEvent | null = null;
-    let pickResult: { item: string | null; door: "cargo" | "side" | "rear" | null } = { item: null, door: null };
+    let pickResult: { item: string | null; door: THREE.Object3D | null } = { item: null, door: null };
     const pick = (event: PointerEvent) => {
       if (event === lastPick) return pickResult;
       lastPick = event; pickResult = { item: null, door: null };
@@ -250,11 +274,11 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
       model.traverseVisible((object) => { if ((object as THREE.Mesh).isMesh) targets.push(object); });
       for (const hit of raycaster.intersectObjects(targets, false)) {
         let node: THREE.Object3D | null = hit.object;
-        let item: string | null = null, door: "cargo" | "side" | "rear" | null = null, visible = true;
+        let item: string | null = null, door: THREE.Object3D | null = null, visible = true;
         while (node && node !== model) {
           if (!node.visible) visible = false;
           if (node.userData.layoutItemId) item = String(node.userData.layoutItemId);
-          if (node.userData.doorAction) door = node.userData.doorAction;
+          if (node.userData.doorAction) door = node;
           node = node.parent;
         }
         if (!visible) continue;
@@ -266,18 +290,16 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
     };
     const hitItem = (event: PointerEvent) => configRef.current.layoutLocked ? null : pick(event).item;
     const hitDoor = (event: PointerEvent) => pick(event).door;
+    let pendingDoor: { object: THREE.Object3D; id: number; x: number; y: number } | null = null;
     const pointerDown = (event: PointerEvent) => {
       if (event.button !== 0 || !sceneReadyRef.current) return;
-      const id = hitItem(event);
-      if (!id) {
-        const door = hitDoor(event);
-        if (door) {
-          toggleDoorRef.current(door);
-          setEditNotice(`${door === "cargo" ? "Cargo doors" : door === "rear" ? "Rear shutter" : "Side door"} toggled.`);
-          event.preventDefault();
-          return;
-        }
+      const door = hitDoor(event);
+      if (door && event.isPrimary) {
+        pendingDoor = { object: door, id: event.pointerId, x: event.clientX, y: event.clientY };
+        return;
       }
+      pendingDoor = null;
+      const id = hitItem(event);
       selectedRef.current = id;
       selectRef.current(id);
       refreshSelectionBox();
@@ -293,6 +315,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
       event.preventDefault();
     };
     const pointerMove = (event: PointerEvent) => {
+      if (pendingDoor && Math.hypot(event.clientX - pendingDoor.x, event.clientY - pendingDoor.y) > 6) pendingDoor = null;
       if (!drag || drag.pointerId !== event.pointerId) {
         canvas.style.cursor = sceneReadyRef.current && hitItem(event) ? "grab" : sceneReadyRef.current && hitDoor(event) ? "pointer" : "auto";
         return;
@@ -308,6 +331,14 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
       invalidate();
     };
     const endDrag = (event: PointerEvent) => {
+      if (pendingDoor?.id === event.pointerId) {
+        if (event.type === "pointerup" && Math.hypot(event.clientX - pendingDoor.x, event.clientY - pendingDoor.y) <= 6) {
+          const action = doors.current?.tap(pendingDoor.object);
+          if (action) toggleDoorRef.current(action);
+          invalidate();
+        }
+        pendingDoor = null;
+      }
       if (!drag || drag.pointerId !== event.pointerId) return;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       controls.enabled = true;
@@ -383,6 +414,8 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
       controls.removeEventListener("change", invalidate);
       controls.removeEventListener("start", start);
       controls.dispose();
+      window.clearTimeout(dustFrame);
+      environmentFX.dispose();
       environment?.dispose();
       disposeTree(scene);
       assets.dispose();
@@ -409,15 +442,13 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
       modelRef.current &&
       Object.keys(config).every(
         (key) =>
-          (key === "color" || key === "layoutLocked" || key === "cargoOpen" || (key === "sideDoorOpen" && config.doorStyle !== "roll-up")) ||
+          (key === "color" || key === "layoutLocked" || key === "cargoOpen" || key === "sideDoorOpen" || key === "rearRollupOpen") ||
           config[key as keyof StudioConfig] === prev[key as keyof StudioConfig],
       )
     ) {
       const paints = (modelRef.current.userData.paints || [modelRef.current.userData.paint]) as THREE.MeshStandardMaterial[];
       if (prev.color !== config.color) paints.forEach((paint) => paint?.color.set(config.color));
-      if (prev.cargoOpen !== config.cargoOpen || prev.sideDoorOpen !== config.sideDoorOpen) {
-        updateDoorState(modelRef.current, config); renderer.shadowMap.needsUpdate = true;
-      }
+      doors.current?.sync(prev, config);
       invalidateRef.current();
       return;
     }
@@ -431,6 +462,8 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
     const model = buildContainer(config, assets);
     if (mount.current) mount.current.dataset.modelBuildMs = (performance.now() - buildStarted).toFixed(1);
     modelRef.current = model;
+    doors.current = new DoorAnimator(model, config);
+    gradeMaterials(model);
     scene.add(model);
     renderer.shadowMap.needsUpdate = true;
     invalidateRef.current();
@@ -480,6 +513,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
         if (currentEpoch !== epoch.current) return;
         renderer.shadowMap.needsUpdate = true;
         invalidateRef.current();
+        gradeMaterials(model);
         refreshSelectionRef.current();
         sceneReadyRef.current = true;
         setSceneStatus({ ready: true, message: "", error: false });
@@ -530,7 +564,13 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
           {dim.height.toFixed(2)} m
         </small>
       </div>
+      <button className="roof-switch" type="button" aria-pressed={config.cutaway}
+        onClick={() => onFocus(config.cutaway ? "exterior" : "layout")}>
+        {config.cutaway ? "Show roof" : "Remove roof"}
+      </button>
       <div className="studio-viewer-actions">
+        <button type="button" onClick={() => setEffects(value => !value)} aria-pressed={effects}
+          title="Exterior reflections and particles" aria-label="Exterior reflections and particles">FX</button>
         <button
           type="button"
           aria-label="Reset camera"
@@ -566,7 +606,7 @@ export default forwardRef<ViewerHandle, Props>(function Viewport(
             {(["layout", "exterior", "front", "left", "right", "interior"] as CameraFocus[]).map((view) => <button type="button" key={view} aria-pressed={request.focus === view} onClick={() => onFocus(view)}>{view === "layout" ? "Layout 3D" : view[0].toUpperCase() + view.slice(1)}</button>)}
           </div>
         </div>
-        <span className="studio-dock-hint" role="status">{config.layoutLocked ? "Fully furnished · furniture fixed in place" : selectedItem ? editNotice : "Drag furniture over other pieces; release to find clear space"}</span>
+        <span className="studio-dock-hint" role="status">{config.layoutLocked ? "Drag to rotate · Tap a door to open or close" : selectedItem ? editNotice : "Drag furniture over other pieces; release to find clear space"}</span>
       </div>
       {!sceneStatus.ready && <div className="studio-scene-gate" role="status" aria-live="polite"><div className="studio-scene-gate-card"><span>CONTAINER STUDIO / LIVE PREVIEW</span><strong>{sceneStatus.error ? "Preview could not load" : "Preparing your 3D view"}</strong><p>{sceneStatus.message}</p>{!sceneStatus.error ? <div className="studio-scene-gate-track"><i/></div> : <button type="button" onClick={onOpenPlan}>Back to floor plan</button>}</div></div>}
     </main>

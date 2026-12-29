@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 import type { ViewerHandle } from "./Viewport";
 import Controls from "./Controls";
 const Viewport = lazy(() => import("./Viewport"));
-import { CATALOG, catalogConfig, CatalogDesign, resizedCatalogLayout } from "./catalog";
+import { CATALOG, catalogConfig, resizedCatalogLayout } from "./catalog";
+import { fitEntry } from "./openings";
 import FloorPlan from "./FloorPlan";
-import { addLayoutItem, correctOverlaps, ItemKind, LayoutItem, LayoutPreset, nearestFreePlacement, presetLayout } from "./layout";
+import { correctOverlaps, LayoutItem, LayoutPreset, nearestFreePlacement, presetLayout } from "./layout";
 import {
   CameraFocus,
   CameraRequest,
+  FLOORS,
   configReducer,
   entryForConfig,
   DEFAULT_CONFIG,
@@ -19,8 +21,20 @@ import "./studio.css";
 const FURNISHED_DEFAULT = { ...DEFAULT_CONFIG, ...catalogConfig(CATALOG.find((design) => design.id === "family")!) };
 const DESIGN_STORAGE_KEY = "grid-logic-studio-design-v4";
 export default function Studio() {
-  const [config, dispatch] = useReducer(configReducer, FURNISHED_DEFAULT, (initial) => {
+  const [config, dispatch] = useReducer((state: StudioConfig, action: Partial<StudioConfig> | { restore: StudioConfig }) =>
+    "restore" in action ? action.restore : configReducer(state, action), FURNISHED_DEFAULT, (initial) => {
     try {
+      const params = new URLSearchParams(location.search);
+      const design = CATALOG.find(item => item.id === params.get("studio"));
+      const finish = FLOORS.find(item => item.id === params.get("floor"));
+      if (design) {
+        const next = { ...DEFAULT_CONFIG, ...catalogConfig(design) };
+        if (finish) next.floor = finish.id;
+        if (params.get("view") === "exterior") next.cutaway = false;
+        const bounds = layoutDimensions(next);
+        next.layout = correctOverlaps(next.layout, bounds.length, entryForConfig(next), bounds.width);
+        return next;
+      }
       const saved = JSON.parse(localStorage.getItem(DESIGN_STORAGE_KEY) || "null");
       if (!saved || !Array.isArray(saved.layout)) return initial;
       const hydrated = { ...initial, ...saved } as StudioConfig;
@@ -37,10 +51,10 @@ export default function Studio() {
     performance.mark("studio-plan-ready");
     document.documentElement.dataset.planReadyMs = performance.now().toFixed(0);
   }, []);
-  const [mode, setMode] = useState<"plan" | "3d">("plan");
+  const [mode, setMode] = useState<"plan" | "3d">(() => new URLSearchParams(location.search).get("view") === "exterior" ? "3d" : "plan");
   const viewer = useRef<ViewerHandle>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [layoutNotice, setLayoutNotice] = useState("Fully furnished layouts. Choose a design to explore; unlock editing when needed.");
+  const [layoutNotice, setLayoutNotice] = useState("Use Edit layout to reposition furniture.");
   const [request, setRequest] = useState<CameraRequest>({
     focus: "exterior",
     sequence: 0,
@@ -48,7 +62,7 @@ export default function Studio() {
   const focus = (view: CameraFocus) => {
     setMode("3d");
     if (view === "exterior") dispatch({ cutaway: false });
-    if (view === "layout") dispatch({ cutaway: true });
+    if (view === "layout") dispatch({ cutaway: true, ...(config.buildingType === "foldout-home" ? { foldoutState: "expanded" as const } : {}) });
     if (isInteriorFocus(view)) dispatch({ sideDoorOpen: true });
     setRequest((previous) => ({
       focus: view,
@@ -68,7 +82,20 @@ export default function Studio() {
       patch = fitted;
     }
     setMode("3d");
-    if (patch.roofProfile || patch.roofColor || patch.cladding || patch.solar !== undefined || patch.canopy !== undefined || patch.terraceFt !== undefined) patch = { ...patch, cutaway: false };
+    if (patch.doorStyle || patch.doorSide || patch.doorPositionFt !== undefined) {
+      const position = fitEntry({ ...config, ...patch });
+      if (position === null) {
+        setLayoutNotice("Entry blocked. Move furniture or choose a narrower door.");
+        return;
+      }
+      patch = { ...patch, doorPositionFt: position };
+      setLayoutNotice("");
+    }
+    if (patch.doorStyle !== undefined || patch.doorSide || patch.doorPositionFt !== undefined || patch.windowStyle || patch.windowSide || patch.windowPositionFt !== undefined) {
+      patch = { ...patch, cutaway: false };
+    }
+    if (patch.cutaway === true) view = "layout";
+    if (patch.landscaping !== undefined || patch.roofProfile || patch.roofColor || patch.cladding || patch.solar !== undefined || patch.canopy !== undefined || patch.terraceFt !== undefined) patch = { ...patch, cutaway: false };
     if (
       (patch.lengthFt && patch.lengthFt !== config.lengthFt) ||
       (patch.widthFt && patch.widthFt !== config.widthFt) ||
@@ -153,23 +180,7 @@ export default function Studio() {
     };
     setLayoutNotice(`${labels[name]} layout loaded.`);
   };
-  const add = (kind: ItemKind) => {
-    dispatch({ layoutLocked: false });
-    const { length, width } = layoutDimensions(config);
-    const currentFloor = config.layout.filter((item) => (item.floor ?? 0) === (config.activeFloor ?? 0));
-    const added = addLayoutItem(currentFloor, kind, length, entryForConfig(config), width);
-    setMode("plan");
-    if (added === currentFloor) setLayoutNotice("No clear space for that item. Move or remove another piece first.");
-    else {
-      const next = [...config.layout.filter((item) => (item.floor ?? 0) !== (config.activeFloor ?? 0)), ...added.map((item) => ({ ...item, floor: config.activeFloor ?? 0 }))];
-      updateLayout(next); setSelectedItemId(next[next.length - 1].id); setLayoutNotice("Item added. Drag it to the position you want.");
-    }
-  };
-  const viewLayout3D = () => {
-    dispatch({ cutaway: true });
-    setMode("3d");
-    setRequest((previous) => ({ focus: "layout", sequence: previous.sequence + 1 }));
-  };
+  const viewLayout3D = () => focus("layout");
   const toggleDoor = (door: "cargo" | "side" | "rear") => {
     const key = door === "cargo" ? "cargoOpen" : door === "side" ? "sideDoorOpen" : "rearRollupOpen";
     dispatch({ [key]: !config[key] });
@@ -179,21 +190,15 @@ export default function Studio() {
       <Controls
         config={config}
         onChange={change}
-        onCatalog={(design: CatalogDesign) => {
-          const next = { ...config, ...catalogConfig(design) };
-          const bounds = layoutDimensions(next);
-          dispatch({ ...next, layout: correctOverlaps(next.layout, bounds.length, entryForConfig(next), bounds.width) });
-          setSelectedItemId(null); setMode("plan"); setLayoutNotice(`${design.name} loaded with fitted rooms and furniture. Unlock the layout to customize.`);
+        onRestore={restore => {
+          dispatch({ restore });
+          setSelectedItemId(null);
+          setLayoutNotice("Designs swapped.");
+          setRequest(previous => ({ focus: restore.cutaway ? "layout" : "exterior", sequence: previous.sequence + 1 }));
         }}
         onReset={() => { dispatch({ ...DEFAULT_CONFIG, ...catalogConfig(CATALOG.find((design) => design.id === "family")!) }); setSelectedItemId(null); setMode("plan"); setLayoutNotice("Furnished family home restored."); }}
         onFocus={focus}
-        onOpenPlan={() => setMode("plan")}
-        selectedItemId={selectedItemId}
         layoutNotice={layoutNotice}
-        onLayoutPreset={preset}
-        onAddLayoutItem={add}
-        onSelectLayoutItem={(id) => { setSelectedItemId(id); setMode("plan"); }}
-        onRemoveLayoutItem={(id) => { updateLayout(config.layout.filter((item) => item.id !== id)); if (selectedItemId === id) setSelectedItemId(null); }}
         onSave={() => {
           localStorage.setItem(
             DESIGN_STORAGE_KEY,

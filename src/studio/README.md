@@ -16,8 +16,7 @@ loads Container Studio.
   interior constraints and responsive framing.
 - `Viewport.tsx`: demand rendering, bounded DPR, cached shadows, resized viewport,
   screenshot export and asynchronous AC attachment with stale-request guards.
-- `FloorPlan.tsx` / `LayoutControls.tsx`: dimensioned 2D plan, templates, object
-  catalog, drag and keyboard placement, grid snapping, collision and entry
+- `FloorPlan.tsx`: dimensioned 2D plan, drag and keyboard placement, grid snapping, collision and entry
   clearance checks, zoom, selection tools and SVG export.
 - `layout.ts` / `interior.ts`: one metre-based layout shared by the 2D plan and
   lightweight 3D furniture, kitchenette, divider and bathroom geometry.

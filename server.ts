@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -425,10 +426,11 @@ CRITICAL ARCHITECTURAL DIRECTIVES:
 
 // Vite middleware for development or static serving for production
 async function startServer() {
+  const server = createServer(app);
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       configLoader: 'runner',
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: process.env.DISABLE_HMR === 'true' ? false : { server } },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -442,7 +444,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
   });
 }

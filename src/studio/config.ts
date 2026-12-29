@@ -26,7 +26,7 @@ export type WindowStyle =
   | "horizontal"
   | "full-height"
   | "glass";
-export type DoorStyle = "none" | "personnel" | "sliding" | "vinyl" | "roll-up";
+export type DoorStyle = "none" | "personnel" | "glazed" | "sliding" | "vinyl" | "roll-up";
 export type WallFinish =
   | "steel"
   | "white-steel"
@@ -77,7 +77,12 @@ export interface StudioConfig {
   roofProfile?: "flat" | "gable" | "shed";
   roofColor?: string;
   frameColor?: string;
+  landscaping?: boolean;
   canopy?: boolean;
+  canopyDepthFt?: number;
+  shade?: "open" | "slats" | "solid";
+  slatAngle?: number;
+  screens?: "none" | "left" | "right" | "both";
   terraceFt?: number;
   solar?: boolean;
   detailedModels?: boolean;
@@ -108,6 +113,10 @@ export interface StudioConfig {
   layout: LayoutItem[];
 }
 export const DEFAULT_CONFIG: StudioConfig = {
+  shade: "slats",
+  slatAngle: 0,
+  screens: "none",
+  canopyDepthFt: 3.28,
   cladding: "steel",
   roofProfile: "flat",
   roofColor: "#30383d",

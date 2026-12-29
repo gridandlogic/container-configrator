@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ed">
+  <meta name="description" content="Explore and configure Grid &amp; Logic's 40 × 12 ft two-storey modular home.">
+  <title>Grid &amp; Logic | Home Configurator</title>
+  <link rel="icon" type="image/png" href="/logos/Grid &amp; Logic (LOGO).svg">
+  <link rel="stylesheet" href="/src/zaka/styles.css">
+<script type="module" src="/src/zaka/app.js"></script>
+  <link rel="stylesheet" href="/src/studio/masthead.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="brand">
+        <img src="/logos/Grid &amp; Logic (LOGO).svg" width="176" height="95" alt="Grid &amp; Logic logo">
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-label">CONTAINER STUDIO <small>TERRACE HOME</small></span>
+      </div>
+      <div class="header-actions">
+        <a class="header-back" href="/#collection">← All home models</a>
+        <span class="status-dot" aria-hidden="true"></span><span>40 × 12 FT HOME</span>
+        <button class="icon-button" type="button" id="help-button" aria-label="How to use the configurator" title="How to use">?</button>
+        <button class="config-open" type="button" id="config-open" aria-controls="config-panel" aria-expanded="false"><span aria-hidden="true">☷</span> Customize</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage" aria-label="Interactive 3D home model">
+        <div class="stage-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> Grid &amp; Logic / CONTAINER HOME</div>
+            <h1>Make space<br><em>your own.</em></h1>
+            <p>Explore a two-storey container-style home and tailor its finishes. Drag to rotate; scroll to zoom.</p>
+          </div>
+          <div class="stage-number">01 <span>/ 03</span></div>
+        </div>
+
+        <div class="viewer-wrap" id="viewer-wrap">
+          <canvas id="viewer" aria-label="3D model of a two-storey modular home with shaded upper end"></canvas>
+          <div id="loading" class="loading" role="status"><span class="loading-spinner"></span><span>Preparing your 3D home…</span></div>
+          <div id="error" class="viewer-error" role="alert" hidden>Could not load the 3D model. Open this page through the local server described in README.md.</div>
+          <div class="viewer-topline"><span class="live-pill"><span></span> Two Storey Terrace Home · 40 × 12 ft</span><span class="viewer-hint">DRAG TO ROTATE&nbsp; · &nbsp;TAP DOORS &amp; WINDOWS</span></div>
+          <div class="viewer-mode" role="group" aria-label="Choose building level">
+            <button type="button" class="mode-button active" data-level="all" aria-pressed="true">Full home</button>
+            <button type="button" class="mode-button" data-level="ground" aria-pressed="false">Ground floor</button>
+            <button type="button" class="mode-button" data-level="upper" aria-pressed="false">Upper floor</button>
+          </div>
+          <button type="button" class="roof-shortcut" id="roof-shortcut" aria-pressed="false"><span aria-hidden="true">⌂</span> Remove roof</button>
+          <a class="plan-download" href="/zaka/assets/zaka-ground-and-upper-floor-plans.pdf" download="grid-logic-ground-and-upper-floor-plans.pdf">↓ Download both floor plans · PDF</a>
+          <div class="viewer-controls" aria-label="Camera views">
+            <button type="button" class="camera-button active" data-view="front">Front</button>
+            <button type="button" class="camera-button" data-view="rear">Rear</button>
+            <button type="button" class="camera-button" data-view="terrace">Shaded end</button>
+            <button type="button" class="camera-button" data-view="top">Plan</button>
+            <button type="button" class="camera-button" data-view="inside-ground">Inside ground</button>
+            <button type="button" class="camera-button" data-view="inside-upper">Inside upper</button>
+            <button type="button" class="camera-button reset-view" id="reset-view" title="Reset camera" aria-label="Reset camera">↺</button>
+          </div>
+        </div>
+
+        <div class="stage-bottom">
+          <div class="dimension-strip" aria-label="Home dimensions">
+            <div><span>GROUND</span><strong>40 × 12 <small>ft</small></strong></div>
+            <span class="strip-rule"></span>
+            <div><span>UPPER ROOM</span><strong>20 × 12 <small>ft</small></strong></div>
+            <span class="strip-rule"></span>
+            <div><span>OPEN TERRACE</span><strong>20 × 12 <small>ft</small></strong></div>
+          </div>
+          <p class="concept-note">Concept visualization. Final dimensions and materials require project approval.</p>
+        </div>
+      </section>
+
+      <div class="panel-backdrop" id="panel-backdrop" hidden></div>
+      <aside class="config-panel" id="config-panel" aria-label="Configure the home" aria-hidden="true" inert>
+        <div class="studio-masthead">
+          <img src="/logos/Grid &amp; Logic (LOGO).svg" alt="Grid & Logic" />
+          <div><small>Grid &amp; Logic</small><h1>Container <em>Studio</em></h1></div>
+          <a href="/#collection"><span aria-hidden="true">&larr; </span>Collection</a>
+        </div>
+        <div class="panel-header"><div><div class="eyebrow">YOUR HOME / OPTIONS</div><h2>Configure</h2></div><div class="panel-header-actions"><button type="button" id="reset-config" class="text-button">Reset all ↗</button><button type="button" id="config-close" class="panel-close" aria-label="Close customization panel">×</button></div></div>
+        <div class="panel-scroll">
+          <section class="panel-section" aria-labelledby="finish-title">
+            <div class="section-heading"><span class="section-index">01</span><h3 id="finish-title">Exterior finish</h3><span class="section-meta">CLADDING</span></div>
+            <div class="choice-row finish-options" data-group="exterior" role="group" aria-label="Exterior cladding color and texture">
+              <button type="button" class="swatch-choice selected" data-value="darkWpc" aria-pressed="true"><span class="floor-preview finish-wpc-dark" aria-hidden="true"></span><span>WPC 1039 dark</span><small>Client look</small></button>
+              <button type="button" class="swatch-choice" data-value="lightWpc" aria-pressed="false"><span class="floor-preview finish-wpc-light" aria-hidden="true"></span><span>WPC 1037 light</span></button>
+              <button type="button" class="swatch-choice" data-value="white" aria-pressed="false"><span class="swatch" style="--swatch:#e2e4df"></span><span>Arctic white</span></button>
+              <button type="button" class="swatch-choice" data-value="sand" aria-pressed="false"><span class="swatch" style="--swatch:#cabca3"></span><span>Warm sand</span></button>
+              <button type="button" class="swatch-choice" data-value="graphite" aria-pressed="false"><span class="swatch" style="--swatch:#4d5658"></span><span>Graphite</span></button>
+              <button type="button" class="swatch-choice" data-value="corten" aria-pressed="false"><span class="floor-preview finish-corten" aria-hidden="true"></span><span>Rust steel</span></button>
+              <button type="button" class="swatch-choice" data-value="black" aria-pressed="false"><span class="floor-preview finish-black" aria-hidden="true"></span><span>Matte black</span></button>
+              <button type="button" class="swatch-choice" data-value="darkWood" aria-pressed="false"><span class="floor-preview finish-darkwood" aria-hidden="true"></span><span>Dark wood</span></button>
+            </div>
+          </section>
+          <section class="panel-section" aria-labelledby="paint-title">
+            <div class="section-heading"><span class="section-index">02</span><h3 id="paint-title">Interior wall finish</h3><span class="section-meta">ROOMS</span></div>
+            <div class="choice-row" data-group="paint" role="group" aria-label="Interior wall paint color">
+              <button type="button" class="swatch-choice selected" data-value="lightWood" aria-pressed="true"><span class="floor-preview finish-wpc-light" aria-hidden="true"></span><span>WPC 1037 light</span><small>Client look</small></button>
+              <button type="button" class="swatch-choice" data-value="warmWhite" aria-pressed="false"><span class="swatch" style="--swatch:#eee7db"></span><span>Warm white</span></button>
+              <button type="button" class="swatch-choice" data-value="cream" aria-pressed="false"><span class="swatch" style="--swatch:#d7c6aa"></span><span>Cream</span></button>
+              <button type="button" class="swatch-choice" data-value="sage" aria-pressed="false"><span class="swatch" style="--swatch:#a9b5a4"></span><span>Sage</span></button>
+              <button type="button" class="swatch-choice" data-value="clay" aria-pressed="false"><span class="swatch" style="--swatch:#b88975"></span><span>Clay</span></button>
+              <button type="button" class="swatch-choice" data-value="charcoal" aria-pressed="false"><span class="swatch" style="--swatch:#525759"></span><span>Charcoal</span></button>
+            </div>
+          </section>
+          <section class="panel-section" aria-labelledby="roof-finish-title">
+            <div class="section-heading"><span class="section-index">03</span><h3 id="roof-finish-title">Roof finish</h3><span class="section-meta">UPPER UNIT</span></div>
+            <div class="choice-row" data-group="roofFinish" role="group" aria-label="Upper roof finish">
+              <button type="button" class="swatch-choice selected" data-value="darkWpc" aria-pressed="true"><span class="floor-preview finish-wpc-dark" aria-hidden="true"></span><span>WPC 1039 dark</span><small>Client look</small></button>
+              <button type="button" class="swatch-choice" data-value="lightWpc" aria-pressed="false"><span class="floor-preview finish-wpc-light" aria-hidden="true"></span><span>WPC 1037 light</span></button>
+              <button type="button" class="swatch-choice" data-value="steel" aria-pressed="false"><span class="floor-preview finish-black" aria-hidden="true"></span><span>Dark steel</span></button>
+            </div>
+          </section>
+          <section class="panel-section" aria-labelledby="frame-title">
+            <div class="section-heading"><span class="section-index">04</span><h3 id="frame-title">Frame & railing</h3><span class="section-meta">STEEL</span></div>
+            <div class="choice-row two" data-group="frame" role="group" aria-label="Frame color">
+              <button type="button" class="swatch-choice selected" data-value="charcoal" aria-pressed="true"><span class="swatch" style="--swatch:#1b2a2f"></span><span>Charcoal</span></button>
+              <button type="button" class="swatch-choice" data-value="bronze" aria-pressed="false"><span class="swatch" style="--swatch:#665344"></span><span>Bronze</span></button>
+            </div>
+          </section>
+          <section class="panel-section" aria-labelledby="flooring-title">
+            <div class="section-heading"><span class="section-index">05</span><h3 id="flooring-title">Flooring & terrace</h3><span class="section-meta">LINKED</span></div>
+            <p class="opening-helper">Warm stone is the client starting look. Oak 1614 remains selectable.</p>
+            <div class="choice-row finish-options" data-group="flooring" role="group" aria-label="Interior and terrace flooring texture">
+              <button type="button" class="swatch-choice" data-value="wood" aria-pressed="false"><span class="floor-preview floor-wood" aria-hidden="true"></span><span>Oak 1614</span></button>
+              <button type="button" class="swatch-choice" data-value="walnut" aria-pressed="false"><span class="floor-preview floor-walnut" aria-hidden="true"></span><span>Walnut</span></button>
+              <button type="button" class="swatch-choice selected" data-value="stone" aria-pressed="true"><span class="floor-preview floor-stone" aria-hidden="true"></span><span>Warm stone</span><small>Client look</small></button>
+              <button type="button" class="swatch-choice" data-value="concrete" aria-pressed="false"><span class="floor-preview floor-concrete" aria-hidden="true"></span><span>Concrete</span></button>
+            </div>
+          </section>
+          <section class="panel-section" aria-labelledby="openings-title">
+            <div class="section-heading"><span class="section-index">06</span><h3 id="openings-title">Doors &amp; windows</h3><span class="section-meta">INTERACTIVE</span></div>
+            <p class="opening-helper">Tap an opening in the model, or use the controls below.</p>
+            <p class="opening-helper">Other door finish · main entrance stays natural wood</p>
+            <div class="choice-row finish-options joinery-options" data-group="doorFinish" role="group" aria-label="Other door finish">
+              <button type="button" class="swatch-choice selected" data-value="wood" aria-pressed="true"><span class="floor-preview finish-darkwood" aria-hidden="true"></span><span>Natural wood</span></button>
+              <button type="button" class="swatch-choice" data-value="darkWpc" aria-pressed="false"><span class="floor-preview finish-wpc-dark" aria-hidden="true"></span><span>Dark wood</span></button>
+              <button type="button" class="swatch-choice" data-value="lightWpc" aria-pressed="false"><span class="floor-preview finish-wpc-light" aria-hidden="true"></span><span>Light wood</span></button>
+              <button type="button" class="swatch-choice" data-value="white" aria-pressed="false"><span class="swatch" style="--swatch:#f7f7f4"></span><span>White</span></button>
+              <button type="button" class="swatch-choice" data-value="black" aria-pressed="false"><span class="swatch" style="--swatch:#252b2e"></span><span>Black</span></button>
+            </div>
+            <p class="opening-helper joinery-label">Window frame finish</p>
+            <div class="choice-row finish-options joinery-options" data-group="windowFinish" role="group" aria-label="Window frame finish">
+              <button type="button" class="swatch-choice selected" data-value="wood" aria-pressed="true"><span class="floor-preview finish-darkwood" aria-hidden="true"></span><span>Natural wood</span></button>
+              <button type="button" class="swatch-choice" data-value="darkWpc" aria-pressed="false"><span class="floor-preview finish-wpc-dark" aria-hidden="true"></span><span>Dark wood</span></button>
+              <button type="button" class="swatch-choice" data-value="lightWpc" aria-pressed="false"><span class="floor-preview finish-wpc-light" aria-hidden="true"></span><span>Light wood</span></button>
+              <button type="button" class="swatch-choice" data-value="white" aria-pressed="false"><span class="swatch" style="--swatch:#f7f7f4"></span><span>White</span></button>
+              <button type="button" class="swatch-choice" data-value="black" aria-pressed="false"><span class="swatch" style="--swatch:#252b2e"></span><span>Black</span></button>
+            </div>
+            <div class="joinery-colors" aria-label="Custom door and window colors">
+              <label>Custom door <input type="color" data-joinery-color="doorColor" value="#b27b50" aria-label="Custom door color"></label>
+              <label>Custom window <input type="color" data-joinery-color="windowColor" value="#b27b50" aria-label="Custom window frame color"></label>
+            </div>
+            <div class="opening-master" role="group" aria-label="Open or close all openings">
+              <button type="button" data-open-all="doors">Open doors</button>
+              <button type="button" data-open-all="windows">Open windows</button>
+              <button type="button" data-close-all="true">Close all</button>
+            </div>
+            <div id="opening-list" class="opening-list"></div>
+          </section>
+          <section class="panel-section" aria-labelledby="storage-title">
+            <div class="section-heading"><span class="section-index">07</span><h3 id="storage-title">Cabinets &amp; cupboards</h3><span class="section-meta">INTERACTIVE</span></div>
+            <p class="opening-helper">Tap a cabinet door in the model, or use these controls.</p>
+            <div class="opening-master storage-controls" role="group" aria-label="Cabinet and cupboard doors">
+              <button type="button" data-storage="kitchen" data-action="open">Open kitchen</button>
+              <button type="button" data-storage="ground" data-action="open">Open ground cupboard</button>
+              <button type="button" data-storage="upper" data-action="open">Open upper cupboard</button>
+              <button type="button" data-storage="kitchen" data-action="close">Close kitchen</button>
+              <button type="button" data-storage="ground" data-action="close">Close ground cupboard</button>
+              <button type="button" data-storage="upper" data-action="close">Close upper cupboard</button>
+            </div>
+          </section>
+          <section class="panel-section" aria-labelledby="view-title">
+            <div class="section-heading"><span class="section-index">08</span><h3 id="view-title">Explore layers</h3><span class="section-meta">VIEW</span></div>
+            <label class="toggle-line"><span><strong>Top roof</strong><small>Keep or remove the upper roof</small></span><input type="checkbox" data-layer="roof" checked><span class="toggle-ui"></span></label>
+            <label class="toggle-line"><span><strong>Front walls</strong><small>See rooms and furniture</small></span><input type="checkbox" data-layer="frontWalls" checked><span class="toggle-ui"></span></label>
+            <label class="toggle-line"><span><strong>Furniture</strong><small>Show room arrangement</small></span><input type="checkbox" data-layer="furniture" checked><span class="toggle-ui"></span></label>
+            <label class="toggle-line"><span><strong>External stair</strong><small>Ground entrance side, with railing</small></span><input type="checkbox" data-layer="stair" checked><span class="toggle-ui"></span></label>
+          </section>
+          <div class="detail-card"><span>PLAN HIGHLIGHT</span><strong>20 ft upper room, 20 ft terrace.</strong><p>Dark wood outside and on the roof, light wood inside, stone-look floor, planted terrace and garden. Only 2 ft of terrace has sheet cover.</p></div>
+        </div>
+        <div class="panel-footer"><button type="button" class="primary-button" id="save-config"><span>Save design</span><span aria-hidden="true">↗</span></button><a class="secondary-button panel-plan-download" href="/zaka/assets/zaka-ground-and-upper-floor-plans.pdf" download="grid-logic-ground-and-upper-floor-plans.pdf">Download ground + upper plans (PDF)</a><button type="button" class="secondary-button" id="save-image">Download view</button><p>Selections are visual concept options; they do not change the project price.</p></div>
+      </aside>
+    </main>
+    <footer class="site-footer"><span>Grid &amp; Logic · Terrace Home</span><a class="powered" href="/#collection">Explore collection ↗</a></footer>
+  </div>
+  <dialog id="help-dialog" class="help-dialog"><button class="dialog-close" id="close-help" aria-label="Close help">×</button><div class="eyebrow">HOW TO EXPLORE</div><h2>Your home, from every angle.</h2><p>Drag the model to rotate it, scroll or pinch to zoom. Tap a door, sliding window or cabinet front to open it. Customize offers separate door and window finishes, plus kitchen and cupboard controls. Ground floor removes the upper level; Upper floor removes only the top roof.</p><p>Use the inside cameras for eye-level room views. “Save configuration” downloads a JSON file with your selections. “Download view” saves the current camera image. “Download both floor plans” saves a two-page PDF. The model is a concept and is not a construction drawing.</p><button class="primary-button" id="help-done">Start exploring ↗</button></dialog>
+</body>
+</html>

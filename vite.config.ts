@@ -72,6 +72,10 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss(), aistudioMediaPlugin()],
     build: {
       rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, "index.html"),
+          terrace: path.resolve(__dirname, "home-40x12.html"),
+        },
         output: {
           manualChunks(id) {
             if (id.endsWith('/loaders/GLTFLoader.js')) return 'three-gltf';

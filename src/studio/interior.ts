@@ -1,20 +1,20 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { LayoutItem, catalogItem } from "./layout";
+import { bathroomFixtures, bathroomDoor, LayoutItem, catalogItem } from "./layout";
 import { disposeTree, StudioAssets } from "./assets";
 import type { StudioConfig } from "./config";
-import { configuredDesign, roomZones } from "./catalog";
+import { bedroomOpening, configuredDesign, roomZones } from "./catalog";
 
 /** Lightweight built-ins shared by the plan and 3D studio. Dimensions are metres. */
-export function buildInterior(layout: LayoutItem[], floorY: number, config?: StudioConfig) {
+export function buildInterior(layout: LayoutItem[], floorY: number, config?: StudioConfig, assets?: StudioAssets) {
   const root = new THREE.Group();
   root.name = "Interior layout";
   if (!layout.length) return root;
   const material = (color: string, roughness = 0.8, metalness = 0) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const timber = material("#b5916f");
+  const timber = assets?.pbr("wood/natural-oak", "#efdec7") ?? material("#b5916f");
   const timberDark = material("#856b55");
-  const upholstery = material("#b8bbb3", 0.94);
+  const upholstery = assets?.pbr("furniture/wool_boucle", "#ddd5c4") ?? material("#b8bbb3", 0.94);
   const cushion = material("#d2d1c9", 0.96);
   const white = material("#eeeae2");
   const porcelain = material("#fafaf7", 0.25);
@@ -66,19 +66,26 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
     const zones = roomZones(design, config?.activeFloor ?? 0);
     const halfLength = design.length * .3048 / 2;
     for (const zone of zones.filter((zone) => zone.name.includes("Bedroom"))) {
-      const x = zone.x < 0 ? zone.x + zone.w / 2 : zone.x - zone.w / 2;
+      const { x, start, end, center: doorZ, half } = bedroomOpening(zone, design);
       if (Math.abs(x) >= halfLength - .05) continue;
       if (design.id === "courtyard" && zone.name !== "Bedroom 3") continue;
-      const doorway = .84, height = 2.4;
-      const wall = zone.d - doorway - .2;
-      box(root, .09, height, wall, x, height / 2, zone.z - (doorway + .2) / 2, white).name = "Bedroom partition";
-      const doorZ = zone.z + zone.d / 2 - doorway / 2 - .2;
-      box(root, .09, height, .2, x, height / 2, zone.z + zone.d / 2 - .1, white);
+      const doorway = 2 * half, height = 2.4;
+      const before = doorZ - half - start;
+      const after = end - doorZ - half;
+      box(root, .09, height, before, x, height / 2, start + before / 2, white).name = "Bedroom partition";
+      box(root, .09, height, after, x, height / 2, end - after / 2, white);
       box(root, .09, .28, doorway, x, height - .14, doorZ, white);
       for (const z of [doorZ - doorway / 2, doorZ + doorway / 2]) box(root, .13, 2.14, .055, x, 1.07, z, timberDark);
-      // A pocket door stays on the partition, clear of the bedroom walkway.
-      box(root, .045, 2.07, doorway - .06, x + .065, 1.035, doorZ - doorway * .66, timber).name = "Bedroom pocket door";
-      box(root, .025, .14, .025, x + .095, 1.0, doorZ - doorway * .2, metal);
+      const slide = before > after ? -1 : 1;
+      const parked = doorZ + slide * (doorway + .03);
+      const panel = new THREE.Group();
+      panel.name = "Bedroom pocket door";
+      panel.userData.doorAction = "interior";
+      panel.userData.doorMotion = { action: "interior", property: "z", closed: doorZ, open: parked };
+      panel.position.z = doorZ;
+      root.add(panel);
+      box(panel, .045, 2.07, doorway - .06, x + .065, 1.035, 0, timber);
+      box(panel, .025, .14, .025, x + .095, 1.0, -slide * .29, metal);
     }
   }
   if (config?.buildingType === "foldout-home" && config.foldoutState === "expanded") {
@@ -89,7 +96,12 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
       box(root, .085, 2.4, frontZ - 2.2, sign * bedroomX, 1.2, (frontZ + 2.2) / 2, white);
       box(root, .085, .3, .86, sign * bedroomX, 2.25, 1.77, white);
       box(root, .085, 2.4, .08, sign * bedroomX, 1.2, 1.30, white);
-      box(root, .035, 2.05, .79, sign * (bedroomX + .06), 1.025, 2.48, timber).name = "Fold-out bedroom pocket door";
+      const pocket = new THREE.Group();
+      pocket.userData.doorAction = "interior";
+      pocket.userData.doorMotion = { action: "interior", property: "z", closed: 1.77, open: 2.65 };
+      pocket.position.z = 1.77;
+      root.add(pocket);
+      box(pocket, .035, 2.05, .79, sign * (bedroomX + .07), 1.025, 0, timber).name = "Fold-out bedroom pocket door";
     }
     const kitchen = layout.find((item) => item.kind === "kitchenette");
     if (kitchen) box(root, 1.65, 2.3, .08, kitchen.x, 1.15, kitchen.z - .31, white).name = "Kitchen service wall";
@@ -105,8 +117,7 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
     switch (item.kind) {
       case "bathroom": {
         const w = item.width ?? 1.55, d = item.depth ?? 2.18, h = 2.35;
-        const doorWall = item.entryWall ?? (item.x < 0 ? "right" : "left");
-        const doorWidth = Math.min(.76, (doorWall === "front" ? w : d) - .25);
+        const { wall: doorWall, width: doorWidth, offset } = bathroomDoor(item);
         const wall = (width: number, depth: number, x: number, z: number, name: string) => {
           const part = box(group, width, h, depth, x, h / 2, z, white); part.name = name;
           box(group, width + .01, .10, depth + .01, x, .06, z, floorTile);
@@ -120,13 +131,14 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
         if (doorWall !== "front") wall(w, .075, 0, d / 2 - .038, "Bathroom front wall");
         const alongX = doorWall === "front";
         const span = alongX ? w : d;
-        const remainder = (span - doorWidth) / 2;
-        const doorX = alongX ? 0 : (doorWall === "left" ? -1 : 1) * (w / 2 - .038);
-        const doorZ = alongX ? d / 2 - .038 : 0;
+
+        const doorX = alongX ? offset : (doorWall === "left" ? -1 : 1) * (w / 2 - .038);
+        const doorZ = alongX ? d / 2 - .038 : offset;
         for (const sign of [-1, 1]) {
+          const remainder = (span - doorWidth) / 2 - sign * offset;
+          const center = sign * (span - remainder) / 2;
           wall(alongX ? remainder : .075, alongX ? .075 : remainder,
-            alongX ? sign * (doorWidth + remainder) / 2 : doorX,
-            alongX ? doorZ : sign * (doorWidth + remainder) / 2, "Bathroom door jamb wall");
+            alongX ? center : doorX, alongX ? doorZ : center, "Bathroom door jamb wall");
           box(group, alongX ? .045 : .11, 2.08, alongX ? .11 : .045,
             doorX + (alongX ? sign * doorWidth / 2 : 0), 1.04,
             doorZ + (alongX ? 0 : sign * doorWidth / 2), timberDark);
@@ -134,14 +146,31 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
         box(group, alongX ? doorWidth : .075, h - 2.1, alongX ? .075 : doorWidth, doorX, 2.1 + (h - 2.1) / 2, doorZ, white);
         const slider = config?.washroom?.door !== "hinged";
         if (slider) box(group, alongX ? doorWidth + .1 : .04, .04, alongX ? .04 : doorWidth + .1, doorX, 2.09, doorZ, metal);
-        const leaf = box(group, alongX ? doorWidth - .04 : .035, 2.02, alongX ? .035 : doorWidth - .04,
-          doorX + (alongX ? 0 : .045), 1.01,
-          doorZ + (alongX ? -.045 : 0), timber);
-        leaf.name = "Bathroom door";
-        // Closed hinged leaves and parked sliding leaves both keep the public walkway clear.
-        box(group, .025, .14, .025, leaf.position.x + (alongX ? -.24 : .025), 1.0, leaf.position.z + (alongX ? -.025 : -.24), metal);
-        const shower = config?.washroom?.shower !== false && d >= 1.55;
-        const rearZ = -d / 2 + .30;
+        const panel = new THREE.Group();
+        panel.name = "Bathroom door";
+        panel.userData.doorAction = "interior";
+        const outward = doorWall === "left" ? -1 : 1;
+        const half = doorWidth / 2 - .02;
+        panel.position.set(doorX, 0, doorZ);
+        const axis = alongX ? "x" : "z";
+        if (slider) {
+          const direction = offset > 0 ? -1 : 1;
+          const closed = panel.position[axis];
+          panel.userData.doorMotion = { action: "interior", property: axis, closed, open: closed + direction * doorWidth };
+          if (alongX) panel.position.z += .07;
+          else panel.position.x += .07 * outward;
+        } else {
+          panel.position[axis] -= half;
+          panel.userData.doorMotion = { action: "interior", property: "rotationY", closed: 0,
+            open: (alongX ? -1 : outward) * Math.PI / 2 };
+        }
+        group.add(panel);
+        const middle = slider ? 0 : half;
+        box(panel, alongX ? half * 2 : .035, 2.02, alongX ? .035 : half * 2,
+          alongX ? middle : 0, 1.01, alongX ? 0 : middle, timber);
+        const pull = middle + half - .08;
+        box(panel, .025, .16, .025, alongX ? pull : outward * .04, 1, alongX ? .04 : pull, metal);
+        const { shower, wcX, wcZ, vanityX, vanityZ, compact } = bathroomFixtures(w, d, config?.washroom?.shower !== false);
         const tileHeight = box(group, w - .15, 2.10, .018, 0, 1.08, -d / 2 + .082, featureTile);
         tileHeight.name = "Bathroom tiled wall";
         if (shower) {
@@ -155,8 +184,7 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
           box(group, .025, .025, .18, sx, 1.84, -d / 2 + .18, metal);
           cylinder(group, .04, .009, sx, .082, sz, metal);
         }
-        const wcX = shower ? Math.min(w / 2 - .29, .42) : -w / 2 + .35;
-        const wcZ = shower ? d / 2 - .56 : rearZ + .10;
+
         if (config?.washroom?.toilet === "squat") {
           rounded(group, .43, .045, .61, wcX, .055, wcZ, porcelain, .06);
           rounded(group, .16, .008, .32, wcX, .082, wcZ, dark, .05);
@@ -169,15 +197,19 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
           rounded(group, .34, .36, .14, wcX, .55, wcZ - .22, porcelain, .035);
           box(group, .055, .012, .035, wcX, .738, wcZ - .22, metal);
         }
-        const vanityX = shower ? w / 2 - .27 : w / 2 - .33;
-        const vanityZ = shower ? -d / 2 + .36 : rearZ;
+
         rounded(group, .40, .56, .39, vanityX, .42, vanityZ, timber, .025);
         rounded(group, .42, .045, .41, vanityX, .72, vanityZ, porcelain, .025);
         cylinder(group, .14, .035, vanityX, .76, vanityZ + .02, porcelain, .78);
         box(group, .022, .20, .022, vanityX, .86, vanityZ - .11, metal);
         box(group, .022, .022, .13, vanityX, .95, vanityZ - .05, metal);
-        rounded(group, .42, .68, .02, vanityX, 1.34, -d / 2 + .105, glass, .07);
-        box(group, .40, .025, .035, vanityX, 1.70, -d / 2 + .12, warmLight);
+        if (compact) {
+          rounded(group, .02, .68, .42, w / 2 - .105, 1.34, vanityZ, glass, .07);
+          box(group, .035, .025, .4, w / 2 - .12, 1.70, vanityZ, warmLight);
+        } else {
+          rounded(group, .42, .68, .02, vanityX, 1.34, -d / 2 + .105, glass, .07);
+          box(group, .40, .025, .035, vanityX, 1.70, -d / 2 + .12, warmLight);
+        }
         break;
       }
       case "kitchenette": {
@@ -262,6 +294,11 @@ export function buildInterior(layout: LayoutItem[], floorY: number, config?: Stu
         break;
       }
       case "tv-console": {
+        if (item.depth !== undefined && item.depth <= .12) {
+          rounded(group, 1.18, .68, .14, 0, 1.25, 0, dark, .02);
+          box(group, 1.12, .62, .02, 0, 1.25, -.08, material("#293842", .25, .1));
+          break;
+        }
         rounded(group, 1.18, .39, .31, 0, .27, 0, timber, .02);
         for (const x of [-.39,0,.39]) box(group, .012, .30, .01, x, .27, .16, timberDark);
         rounded(group, 1.08, .63, .035, 0, 1.0, -.015, dark, .02);
